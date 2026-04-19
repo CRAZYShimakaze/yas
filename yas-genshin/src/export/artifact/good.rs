@@ -171,6 +171,8 @@ impl ArtifactSetName {
             ArtifactSetName::RealmMirrorNight => "RealmMirrorNight",
             ArtifactSetName::AubadeOfMorningstarAndMoon => "AubadeOfMorningstarAndMoon",
             ArtifactSetName::ADayCarvedFromRisingWinds => "ADayCarvedFromRisingWinds",
+            ArtifactSetName::HeavensGift => "HeavensGift",
+            ArtifactSetName::DisenchantmentInDeepShadow => "DisenchantmentInDeepShadow",
         }
     }
 }

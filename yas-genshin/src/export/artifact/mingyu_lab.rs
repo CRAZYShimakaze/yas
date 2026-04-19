@@ -145,6 +145,8 @@ impl ArtifactSetName {
             ArtifactSetName::RealmMirrorNight => "realm_mirror_night",
             ArtifactSetName::AubadeOfMorningstarAndMoon => "aubade_of_morningstar_and_moon",
             ArtifactSetName::ADayCarvedFromRisingWinds => "a_day_carved_from_rising_winds",
+            ArtifactSetName::HeavensGift => "heavens_gift",
+            ArtifactSetName::DisenchantmentInDeepShadow => "disenchantment_in_deep_shadow",
 
             // Not supported by Mingyulab
             ArtifactSetName::Adventurer => unreachable!(),

@@ -100,6 +100,8 @@ pub enum ArtifactSetName {
     RealmMirrorNight,
     AubadeOfMorningstarAndMoon,
     ADayCarvedFromRisingWinds,
+    HeavensGift,
+    DisenchantmentInDeepShadow,
 }
 
 #[derive(Debug, Clone)]
@@ -460,6 +462,10 @@ impl ArtifactSetName {
             "献与月的华梦" | "献与月的离光" | "献与月的终时" | "献与月的酹祭" | "献与月的银冕" => Some(ArtifactSetName::AubadeOfMorningstarAndMoon),
             // 风起之日
             "风花的箴铭" | "晨光的明誓" | "春律的片刻" | "未言的宴话" | "哀慕的恋歌" => Some(ArtifactSetName::ADayCarvedFromRisingWinds),
+            // 天之美赐
+            "天授之馨" | "天授之殁" | "天授之令" | "天授之禄" | "天授之冕" => Some(ArtifactSetName::HeavensGift),
+            // 影中沉凝的幻灭
+            "止于荣礼的缎彩" | "止于妙想成型的锋毫" | "止于宏伟梦醒的时刻" | "止于祝庆的喝礼" | "止于阔步跌坠的灵摆" => Some(ArtifactSetName::DisenchantmentInDeepShadow),
             _ => None,
         }
     }
@@ -493,6 +499,18 @@ impl ArtifactSlot {
             "春律的片刻" => Some(ArtifactSlot::Sand),
             "未言的宴话" => Some(ArtifactSlot::Goblet),
             "哀慕的恋歌" => Some(ArtifactSlot::Head),
+            // 天之美赐
+            "天授之馨" => Some(ArtifactSlot::Flower),
+            "天授之殁" => Some(ArtifactSlot::Feather),
+            "天授之令" => Some(ArtifactSlot::Sand),
+            "天授之禄" => Some(ArtifactSlot::Goblet),
+            "天授之冕" => Some(ArtifactSlot::Head),
+            // 影中沉凝的幻灭
+            "止于荣礼的缎彩" => Some(ArtifactSlot::Flower),
+            "止于妙想成型的锋毫" => Some(ArtifactSlot::Feather),
+            "止于宏伟梦醒的时刻" => Some(ArtifactSlot::Sand),
+            "止于祝庆的喝礼" => Some(ArtifactSlot::Goblet),
+            "止于阔步跌坠的灵摆" => Some(ArtifactSlot::Head),
             "磐陀裂生之花" => Some(ArtifactSlot::Flower),
             "嵯峨群峰之翼" => Some(ArtifactSlot::Feather),
             "星罗圭壁之晷" => Some(ArtifactSlot::Sand),
