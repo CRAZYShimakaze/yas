@@ -24,7 +24,7 @@ pub fn main() {
     let application = ArtifactScannerApplication::new(matches);
     match application.run() {
         Err(e) => {
-            error!("error: {}", e);
+            error!("error: {:?}", e);
             press_any_key_to_continue();
         },
         _ => {
