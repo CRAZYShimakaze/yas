@@ -76,6 +76,8 @@ impl ArtifactSetName {
             ArtifactSetName::ShimenawaReminiscence => "shimenawaReminiscence",
             ArtifactSetName::HuskOfOpulentDreams => "huskOfOpulentDreams",
             ArtifactSetName::OceanHuedClam => "oceanHuedClam",
+            ArtifactSetName::ScarletProof => "scarletProof",
+            ArtifactSetName::HeartOfTheFurnace => "heartOfTheFurnace",
             _ => same.as_str(),
         };
         String::from(temp)
