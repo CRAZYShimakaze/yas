@@ -1,6 +1,6 @@
 [package]
 name = "yas_scanner_genshin"
-version = "0.1.16"
+version = "0.1.29"
 edition = "2021"
 description = "Genshin Impact item scanner"
 repository = "https://github.com/wormtql/yas"

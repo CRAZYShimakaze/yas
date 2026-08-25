@@ -39,7 +39,7 @@ prettytable-rs = "^0.10"
 bytesize = {version = "1.2.0", features = ["serde"]}
 ort = { version = "2.0.0-rc.10", optional = true }
 ndarray = { version = "0.16", optional = true }
-tract-onnx = { version = "0.21.5", optional = true }
+tract-onnx = { version = "0.22", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libwayshot = { version = "0.3.0", optional = true }
