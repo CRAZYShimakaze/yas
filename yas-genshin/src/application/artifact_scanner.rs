@@ -103,8 +103,21 @@ impl ArtifactScannerApplication {
         for line in table.lines() {
             info!("{}", line);
         }
-        info!("Yas 识别结束，共识别到 {} 件圣遗物。", result.len());
+        info!("识别结束，有效圣遗物 {} 件，转换失败 {} 件。", artifacts.len(), result.len() - artifacts.len());
 
         Ok(())
     }
+}
+
+#[test]
+fn good_level_20_command() {
+    use clap::FromArgMatches;
+    use crate::export::artifact::GenshinArtifactExportFormat;
+    let args = ArtifactScannerApplication::build_command()
+        .try_get_matches_from(["yas_artifact", "-f", "good", "--min-level", "20"])
+        .unwrap();
+    let scan = GenshinArtifactScannerConfig::from_arg_matches(&args).unwrap();
+    let export = ExportArtifactConfig::from_arg_matches(&args).unwrap();
+    assert_eq!(scan.min_level, 20);
+    assert_eq!(export.format, GenshinArtifactExportFormat::Good);
 }

@@ -239,12 +239,6 @@ impl GenshinArtifactScanner {
             Ok(v) => {
                 info!("识别耗时: {:?}", now.elapsed()?);
 
-                // filter min level
-                let min_level = self.scanner_config.min_level;
-                let v = v.iter().filter(|a| {
-                    a.level >= min_level
-                }).cloned().collect();
-
                 Ok(v)
             }
             Err(_) => Err(anyhow::anyhow!("识别线程出现错误")),
@@ -327,15 +321,6 @@ impl GenshinArtifactScanner {
 
 
                     artifact_index = artifact_index + 1;
-
-                    // todo normalize types
-                    if (star as i32) < self.scanner_config.min_star {
-                        info!(
-                            "找到满足最低星级要求 {} 的物品，准备退出……",
-                            self.scanner_config.min_star
-                        );
-                        break;
-                    }
 
                     if tx
                         .send(Some(SendItem {
