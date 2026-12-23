@@ -249,7 +249,12 @@ impl ArtifactScannerWorker {
                 }
             }
             
-            model.image_to_text(&raw_img, false)?
+            let title = model.image_to_text(&raw_img, false)?;
+            if crate::artifact::ArtifactSetName::from_zh_cn(&title).is_some() {
+                title
+            } else {
+                super::titles73::recognize(&raw_img).map(String::from).unwrap_or(title)
+            }
         };
 
         // 如果是祝圣精华等非圣遗物，提前返回，避免后续解析错误

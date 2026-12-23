@@ -173,6 +173,8 @@ impl ArtifactSetName {
             ArtifactSetName::ADayCarvedFromRisingWinds => "ADayCarvedFromRisingWinds",
             ArtifactSetName::HeavensGift => "HeavensGift",
             ArtifactSetName::DisenchantmentInDeepShadow => "DisenchantmentInDeepShadow",
+            ArtifactSetName::EpochalAdvent => "EpochalAdvent",
+            ArtifactSetName::EmpyreanSojourn => "EmpyreanSojourn",
             ArtifactSetName::ScarletProof => "ScarletProof",
             ArtifactSetName::HeartOfTheFurnace => "HeartOfTheFurnace",
         }

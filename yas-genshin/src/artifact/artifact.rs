@@ -102,6 +102,8 @@ pub enum ArtifactSetName {
     ADayCarvedFromRisingWinds,
     HeavensGift,
     DisenchantmentInDeepShadow,
+    EpochalAdvent,
+    EmpyreanSojourn,
     ScarletProof,
     HeartOfTheFurnace,
 }
@@ -469,6 +471,8 @@ impl ArtifactSetName {
             // 影中沉凝的幻灭
             "止于荣礼的缎彩" | "止于妙想成型的锋毫" | "止于宏伟梦醒的时刻" | "止于祝庆的喝礼" | "止于阔步跌坠的灵摆"
                 | "止於荣礼的缎彩" | "止於妙想成型的锋毫" | "止於宏伟梦醒的时刻" | "止於祝庆的喝礼" | "止於阔步跌坠的灵摆" => Some(ArtifactSetName::DisenchantmentInDeepShadow),
+            "恩典之华" | "承命之翎" | "含信之晷" | "坚贞之盏" | "公义之冕" => Some(ArtifactSetName::EpochalAdvent),
+            "尘露一捻" | "清溪拾羽" | "玉漏眠迟" | "韶景倾杯" | "晴云选冠" => Some(ArtifactSetName::EmpyreanSojourn),
             // 血红之证
             "缅怀你的信仰" | "铭记你的功勋" | "感谢你的奉献" | "授予你的年华" | "饮尽你的血泪" => Some(ArtifactSetName::ScarletProof),
             // 炉火融炼之心
@@ -780,6 +784,16 @@ impl ArtifactSlot {
             "深廊的回奏之歌" => Some(ArtifactSlot::Flower),
             "深廊的湮落之刻" => Some(ArtifactSlot::Sand),
             "深廊的饫赐之宴" => Some(ArtifactSlot::Goblet),
+            "恩典之华" => Some(ArtifactSlot::Flower),
+            "承命之翎" => Some(ArtifactSlot::Feather),
+            "含信之晷" => Some(ArtifactSlot::Sand),
+            "坚贞之盏" => Some(ArtifactSlot::Goblet),
+            "公义之冕" => Some(ArtifactSlot::Head),
+            "尘露一捻" => Some(ArtifactSlot::Flower),
+            "清溪拾羽" => Some(ArtifactSlot::Feather),
+            "玉漏眠迟" => Some(ArtifactSlot::Sand),
+            "韶景倾杯" => Some(ArtifactSlot::Goblet),
+            "晴云选冠" => Some(ArtifactSlot::Head),
             // 血红之证
             "缅怀你的信仰" => Some(ArtifactSlot::Head),
             "铭记你的功勋" => Some(ArtifactSlot::Feather),
