@@ -486,6 +486,7 @@ impl ArtifactScannerWorker {
                     
                     // 如果有列表图像，更新锁定状态缓存
                     if let Some(v) = item.list_image.as_ref() {
+                        locks.truncate(items_count);
                         locks.extend(worker_clone.get_page_locks(v));
                     }
 

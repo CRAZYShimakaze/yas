@@ -245,48 +245,44 @@ impl GenshinArtifactScanner {
         }
     }
 
-    fn is_page_first_artifact(&self, cur_index: i32) -> bool {
-        let col = self.window_info.col;
-        let row = self.window_info.row;
-
-        let page_size = col * row;
-        return cur_index % page_size == 0;
-    }
-
-    /// Get the starting row in the page where `cur_index` is in
-    /// max count: total count
-    /// cur_index: current item index (starting from 0)
-    fn get_start_row(&self, max_count: i32, cur_index: i32) -> i32 {
-        let col = self.window_info.col;
-        let row = self.window_info.row;
-
-        let page_size = col * row;
-        if max_count - cur_index >= page_size {
-            return 0;
-        } else {
-            let remain = max_count - cur_index;
-            let remain_row = (remain + col - 1) / col;
-            let scroll_row = remain_row.min(row);
-            return row - scroll_row;
-        }
-    }
-
     fn send(&mut self, tx: &Sender<Option<SendItem>>, count: i32) {
         let mut generator = GenshinRepositoryScanController::get_generator(self.controller.clone(), count as usize);
-        let mut artifact_index: i32 = 0;
 
+
+        let mut previous = None;
         loop {
             let pinned_generator = Pin::new(&mut generator);
             match pinned_generator.resume(()) {
-                CoroutineState::Yielded(_) => {
+                CoroutineState::Yielded(page_start) => {
                     if self.scanner_config.delay > 0 {
                         std::thread::sleep(std::time::Duration::from_millis(self.scanner_config.delay as u64));
                     }
 
-                    let image = self.capture_panel().unwrap();
+                    let mut image = self.capture_panel().unwrap();
+                    if let Some(last) = previous.as_ref() {
+                        if same_details(last, &image) {
+                            // Let slow frames settle before clicking the same slot again.
+                            std::thread::sleep(std::time::Duration::from_millis(220));
+                            image = self.capture_panel().unwrap();
+                            if same_details(last, &image) {
+                                if yas::utils::is_rmb_down() { break; }
+                                if let Err(e) = self.controller.borrow_mut().confirm_selection() {
+                                    error!("重新点击失败: {}", e);
+                                    break;
+                                }
+                                std::thread::sleep(std::time::Duration::from_millis(500));
+                                image = self.capture_panel().unwrap();
+                                if same_details(last, &image) {
+                                    info!("原位复核后圣遗物详情仍未变化，停止扫描，不重复录入");
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    previous = Some(image.clone());
                     let star = self.get_star().unwrap();
 
-                    let list_image = if self.is_page_first_artifact(artifact_index) {
+                    let list_image = if let Some(start_row) = page_start {
                         let origin = self.game_info.window;
                         let margin = self.window_info.scan_margin_pos + self.window_info.artifact_panel_offset;
                         let gap = self.window_info.item_gap_size;
@@ -296,13 +292,13 @@ impl GenshinArtifactScanner {
                         let top = (origin.top as f64
                             + margin.y
                             + (gap.height + size.height)
-                            * self.get_start_row(count, artifact_index) as f64)
+                            * start_row as f64)
                             as i32;
                         let width = (origin.width as f64 - margin.x) as i32;
                         let height = (origin.height as f64
                             - margin.y
                             - (gap.height + size.height)
-                            * self.get_start_row(count, artifact_index) as f64)
+                            * start_row as f64)
                             as i32;
 
                         let game_image = self
@@ -320,7 +316,7 @@ impl GenshinArtifactScanner {
                     };
 
 
-                    artifact_index = artifact_index + 1;
+
 
                     if tx
                         .send(Some(SendItem {
@@ -351,4 +347,33 @@ impl GenshinArtifactScanner {
             }
         }
     }
+}
+// Ignore the decorative border and bottom controls. Keep small numerical changes.
+fn same_details(a: &RgbImage, b: &RgbImage) -> bool {
+    let (w, h) = a.dimensions();
+    if b.dimensions() != (w, h) { return false; }
+    let limit = (w as usize * h as usize / 16000).max(5);
+    let mut changed = 0;
+    for y in h / 50..h * 9 / 10 {
+        for x in w / 25..w * 24 / 25 {
+            if color_distance(a.get_pixel(x, y), b.get_pixel(x, y)) > 3 * 35 * 35 {
+                changed += 1;
+                if changed >= limit { return false; }
+            }
+        }
+    }
+    true
+}
+
+#[test]
+fn detail_comparison_ignores_noise_but_keeps_small_text_changes() {
+    let a = RgbImage::new(410, 700);
+    let mut b = a.clone();
+    assert!(same_details(&a, &b));
+    b.put_pixel(100, 300, image::Rgb([255; 3]));
+    assert!(same_details(&a, &b));
+    for x in 100..105 {
+        for y in 300..308 { b.put_pixel(x, y, image::Rgb([230; 3])); }
+    }
+    assert!(!same_details(&a, &b));
 }
