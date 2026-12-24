@@ -12,11 +12,11 @@ pub struct GenshinArtifactScannerConfig {
     pub min_star: i32,
 
     /// Items with level less than this will be ignored
-    #[arg(id = "min-level", long = "min-level", help = "最小等级（逐件筛选）", value_name = "MIN_LEVEL", default_value_t = 0)]
+    #[arg(id = "min-level", long = "min-level", help = "最小等级", value_name = "MIN_LEVEL", default_value_t = 0)]
     pub min_level: i32,
 
     /// Ignore duplicated items
-    #[arg(id = "ignore-dup", long = "ignore-dup", help = "保留重复行，关闭翻页去重")]
+    #[arg(id = "ignore-dup", long = "ignore-dup", help = "忽略重复物品")]
     pub ignore_dup: bool,
 
     /// it will output very verbose messages

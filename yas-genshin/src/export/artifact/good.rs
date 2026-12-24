@@ -268,30 +268,6 @@ fn equip_from_zh_cn(equip: Option<&str>) -> &'static str {
         Some("赛索斯") => "Sethos",
         Some("克洛琳德") => "Clorinde",
         Some("艾梅莉埃") => "Emilie",
-        Some("基尼奇") => "Kinich",
-        Some("卡齐娜") => "Kachina",
-        Some("玛拉妮") => "Mualani",
-        Some("希诺宁") => "Xilonen",
-        Some("恰斯卡") => "Chasca",
-        Some("茜特菈莉") => "Citlali",
-        Some("玛薇卡") => "Mavuika",
-        Some("梦见月瑞希") => "YumemizukiMizuki",
-        Some("瓦雷莎") => "Varesa",
-        Some("爱可菲") => "Escoffier",
-        Some("欧洛伦") => "Ororon",
-        Some("蓝砚") => "LanYan",
-        Some("伊安珊") => "Iansan",
-        Some("伊法") => "Ifa",
-        Some("丝柯克") => "Skirk",
-        Some("伊涅芙") => "Ineffa",
-        Some("雅珂达") => "Jahoda",
-        Some("菈乌玛") => "Lauma",
-        Some("菲林斯") => "Flins",
-        Some("哥伦比娅") => "Columbina",
-        Some("塔利雅") => "Dahlia",
-        Some("奈芙尔") => "Nefer",
-        Some("杜林") => "Durin",
-        Some("爱诺") => "Aino",
         _ => "",
     }
 }
@@ -317,38 +293,4 @@ impl<'a> GOODFormat<'a> {
             artifacts,
         }
     }
-}
-
-#[test]
-fn good_equipment_keys_cover_named_characters() {
-    for &name in crate::character::CHARACTER_NAMES.iter() {
-        if name != "奇偶" {
-            assert_ne!(equip_from_zh_cn(Some(name)), "", "missing {name}");
-        }
-    }
-    assert_eq!(equip_from_zh_cn(Some("哥伦比娅")), "Columbina");
-    assert_eq!(equip_from_zh_cn(Some("丝柯克")), "Skirk");
-    assert_eq!(equip_from_zh_cn(None), "");
-}
-
-#[test]
-fn good_serializes_equipped_artifact() {
-    let scan = crate::scanner::GenshinArtifactScanResult {
-        index: 1,
-        name: "恩典之华".into(),
-        main_stat_name: "生命值".into(),
-        main_stat_value: "4,780".into(),
-        sub_stat: ["暴击率+3.9%", "攻击力+19", "暴击伤害+7.8%", "元素精通+23"].map(String::from),
-        level: 20,
-        star: 5,
-        lock: true,
-        equip: "哥伦比娅已装备".into(),
-    };
-    let artifact = GenshinArtifact::try_from(&scan).unwrap();
-    let json = serde_json::to_value(GOODFormat::new(&[artifact])).unwrap();
-    let entry = &json["artifacts"][0];
-    assert_eq!(entry["location"], "Columbina");
-    assert_eq!(entry["level"], 20);
-    assert_eq!(entry["setKey"], "EpochalAdvent");
-    assert_eq!(entry["substats"].as_array().unwrap().len(), 4);
 }

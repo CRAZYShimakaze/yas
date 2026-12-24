@@ -132,99 +132,104 @@ pub enum ReturnResult {
 }
 
 impl GenshinRepositoryScanController {
-    fn capture_page(&self) -> Result<super::page::Page> {
-        let w = &self.window_info;
-        let mut origin = w.scan_margin_pos;
-        if self.is_artifact { origin = origin + w.artifact_panel_offset; }
-        let size = w.item_size;
-        let dx = size.width + w.item_gap_size.width;
-        let dy = size.height + w.item_gap_size.height;
-        let rect = yas::positioning::Rect {
-            left: origin.x as i32,
-            top: origin.y as i32,
-            width: (dx * (self.col - 1) as f64 + size.width).ceil() as i32,
-            height: (dy * (self.row - 1) as f64 + size.height).ceil() as i32,
-        };
-        let im = self.capturer.capture_relative_to(rect, self.game_info.window.origin())?;
-        Ok(super::page::Page::sample(&im, self.row, self.col,
-            (size.width, size.height), (dx, dy)))
-    }
+    pub fn get_generator(object: Rc<RefCell<GenshinRepositoryScanController>>, item_count: usize) -> impl Coroutine<Yield=(), Return=Result<ReturnResult>> {
+        let generator = #[coroutine] move || {
+            let mut scanned_row = 0;
+            let mut scanned_count = 0;
+            let mut start_row = 0;
 
-    // Yield the actual first visible row for the lock-state capture on each page.
-    pub fn get_generator(object: Rc<RefCell<GenshinRepositoryScanController>>, item_count: usize)
-        -> impl Coroutine<Yield=Option<usize>, Return=Result<ReturnResult>> {
-        #[coroutine] move || {
-            let (rows, cols) = (object.borrow().row, object.borrow().col);
-            anyhow::ensure!(rows > 0 && cols > 0, "无效的背包布局");
-            info!("扫描上限 {} 件，按当前筛选列表自动检测底部", item_count);
-            if item_count == 0 { return Ok(ReturnResult::Finished); }
+            let total_row = (item_count + object.borrow().col - 1) / object.borrow().col;
+            let last_row_col = if item_count % object.borrow().col == 0 {
+                object.borrow().col
+            } else {
+                item_count % object.borrow().col
+            };
+
+            info!(
+                "扫描任务共 {} 个物品，共计 {} 行，尾行 {} 个",
+                item_count, total_row, last_row_col
+            );
+
             object.borrow_mut().move_to(0, 0);
+
             #[cfg(target_os = "macos")]
             utils::sleep(20);
-            object.borrow_mut().system_control.mouse_click()?;
+
+            // todo remove unwrap
+            object.borrow_mut().system_control.mouse_click().unwrap();
             utils::sleep(1000);
-            object.borrow_mut().sample_initial_color()?;
-            let mut page = object.borrow().capture_page()?;
-            let mut first = 0;
-            let mut scanned = 0;
-            let mut scanned_rows = 0;
-            loop {
-                let mut occupied = page.occupied();
-                if occupied < rows * cols {
-                    utils::sleep(160);
-                    page = object.borrow().capture_page()?;
-                    occupied = occupied.max(page.occupied());
-                }
-                for slot in first..occupied {
-                    if utils::is_rmb_down() { return Ok(ReturnResult::Interrupted); }
-                    object.borrow_mut().move_to(slot / cols, slot % cols);
-                    object.borrow_mut().system_control.mouse_click()?;
-                    #[cfg(target_os = "macos")]
-                    utils::sleep(20);
-                    let _ = object.borrow_mut().wait_until_switched();
-                    yield (slot == first).then_some(first / cols);
-                    scanned += 1;
-                    object.borrow_mut().scanned_count = scanned;
-                    if scanned >= item_count { return Ok(ReturnResult::Finished); }
-                    if slot % cols == cols - 1 {
-                        scanned_rows += 1;
-                        if scanned_rows >= object.borrow().config.max_row as usize {
+
+            object.borrow_mut().sample_initial_color().unwrap();
+
+            let row = object.borrow().row.min(total_row);
+
+            'outer: while scanned_count < item_count {
+                '_row: for row in start_row..row {
+                    let row_item_count = if scanned_row == total_row - 1 {
+                        last_row_col
+                    } else {
+                        object.borrow().col
+                    };
+
+                    '_col: for col in 0..row_item_count {
+                        // 大于最大数量 或者 取消 或者 鼠标右键按下
+                        if utils::is_rmb_down() {
+                            return Ok(ReturnResult::Interrupted);
+                        }
+                        if scanned_count > item_count {
                             return Ok(ReturnResult::Finished);
                         }
+
+                        object.borrow_mut().move_to(row, col);
+                        object.borrow_mut().system_control.mouse_click().unwrap();
+
+                        #[cfg(target_os = "macos")]
+                        utils::sleep(20);
+
+                        let _ = object.borrow_mut().wait_until_switched();
+
+                        // have to make sure at this point no mut ref exists
+                        yield;
+
+                        scanned_count += 1;
+                        object.borrow_mut().scanned_count = scanned_count;
+                    } // end '_col
+
+                    scanned_row += 1;
+
+                    // todo this is dangerous, use uniform integer type instead
+                    if scanned_row >= object.borrow().config.max_row as usize {
+                        info!("到达最大行数，准备退出……");
+                        break 'outer;
                     }
-                }
-                if occupied < rows * cols {
-                    info!("检测到筛选列表末尾空格，已扫描 {} 件", scanned);
-                    break;
-                }
-                if utils::is_rmb_down() { return Ok(ReturnResult::Interrupted); }
-                let scroll = (item_count - scanned).div_ceil(cols).min(rows);
-                let before = object.borrow().capture_page()?;
-                match object.borrow_mut().scroll_rows(scroll as i32) {
-                    ScrollResult::Interrupt => return Ok(ReturnResult::Interrupted),
-                    ScrollResult::Failed => return Err(anyhow!("翻页截图失败")),
+                } // end '_row
+
+                let remain = item_count - scanned_count;
+                let remain_row = (remain + object.borrow().col - 1) / object.borrow().col;
+                let scroll_row = remain_row.min(object.borrow().row);
+                start_row = object.borrow().row - scroll_row;
+
+                match object.borrow_mut().scroll_rows(scroll_row as i32) {
+                    ScrollResult::TimeLimitExceeded => {
+                        // error!("");
+                        return Err(anyhow!("翻页超时，扫描终止……"));
+                    }
+                    ScrollResult::Interrupt => {
+                        return Ok(ReturnResult::Interrupted);
+                    }
                     _ => (),
                 }
-                utils::sleep(180);
-                page = object.borrow().capture_page()?;
-                let mut overlap = before.overlap(&page);
-                if overlap == rows {
-                    // A delayed frame is not evidence that the inventory has ended.
-                    utils::sleep(350);
-                    page = object.borrow().capture_page()?;
-                    overlap = before.overlap(&page);
-                    if overlap == rows {
-                        info!("翻页后列表持续未移动，已到底或滚动受阻，停止于第 {} 件", scanned);
-                        break;
-                    }
-                }
-                first = overlap * cols;
-                if overlap > 0 { info!("翻页重叠 {} 行，跳过已扫描的格子", overlap); }
+
+                utils::sleep(100);
             }
+
             Ok(ReturnResult::Finished)
-        }
+        };
+
+        generator
     }
 
+    #[inline(always)]
     pub fn get_flag_color(&self) -> Result<image::Rgb<u8>> {
         let mut pos_f64 = Pos {
             x: self.window_info.flag_pos.x + self.game_info.window.left as f64,
@@ -261,13 +266,6 @@ impl GenshinRepositoryScanController {
                 break;
             }
         }
-    }
-
-    pub fn confirm_selection(&mut self) -> Result<()> {
-        if !utils::is_rmb_down() {
-            self.system_control.mouse_click()?;
-        }
-        Ok(())
     }
 
     pub fn move_to(&mut self, row: usize, col: usize) {
@@ -328,7 +326,6 @@ impl GenshinRepositoryScanController {
             let length = self.estimate_scroll_length(count);
 
             for _ in 0..length {
-                if utils::is_rmb_down() { return ScrollResult::Interrupt; }
                 // todo remove unwrap
                 self.system_control.mouse_scroll(1, false).unwrap();
             }

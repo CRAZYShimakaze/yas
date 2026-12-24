@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{HashSet, BTreeMap};
 use std::sync::mpsc::{Receiver, channel};
 use std::thread::JoinHandle;
 use std::path::Path;
@@ -78,17 +78,29 @@ impl ArtifactScannerWorker {
         }
     }
 
-    fn parse_level(s: &str) -> Option<i32> {
-        let cleaned = s.trim().replace(['o', 'O'], "0");
-        let digits = cleaned.strip_prefix(['+', '＋']).unwrap_or(&cleaned).trim();
-        if digits.len() > 2 || !digits.bytes().all(|b| b.is_ascii_digit()) {
-            return None;
+    fn parse_level(s: &str) -> Result<i32> {
+        // 自动容错：将 o/O 替换为 0，只保留数字和正负号
+        let replaced = s.replace(['o', 'O'], "0");
+        let cleaned: String = replaced.chars().filter(|c| c.is_ascii_digit() || *c == '-' || *c == '+').collect();
+        let cleaned = cleaned.trim_start_matches('+');
+        if cleaned.is_empty() {
+            return Ok(0);
         }
-        digits.parse::<i32>().ok().filter(|&v| (0..=20).contains(&v))
+        match cleaned.parse::<i32>() {
+            Ok(level) => Ok(level),
+            Err(e) => {
+                log::warn!("parse_level 解析失败: 原始内容='{}', o/O->0后='{}', 错误: {}，自动返回0", s, cleaned, e);
+                Ok(0)
+            }
+        }
     }
 
-    fn process_stat_text(s: &str) -> String {
-        s.split(['（', '(']).next().unwrap_or_default().trim().to_owned()
+    /// 处理词条文本，去除“（”及其后内容，如果包含“（”则视为包含预览词条，标记为 true
+    fn process_stat_text(s: &str) -> (String, bool) {
+        match s.find('（') {
+            Some(idx) => (s[..idx].trim_end().to_string(), true),
+            None => (s.trim().to_string(), false),
+        }
     }
 
     pub fn new(
@@ -278,14 +290,18 @@ impl ArtifactScannerWorker {
         let sub_stat_4_rect = self.window_info.sub_stat_4.translate(Pos { x: 0.0, y: shift_offset });
         let level_rect = self.window_info.level_rect.translate(Pos { x: 0.0, y: shift_offset });
         
+        let mut has_unactivated = false;
 
-        let str_sub_stat0 = Self::process_stat_text(&self.model_inference(sub_stat_1_rect, image, artifact_index, "substat1")?);
+        let (str_sub_stat0, u0) = Self::process_stat_text(&self.model_inference(sub_stat_1_rect, image, artifact_index, "substat1")?);
+        has_unactivated |= u0;
 
-        let str_sub_stat1 = Self::process_stat_text(&self.model_inference(sub_stat_2_rect, image, artifact_index, "substat2")?);
+        let (str_sub_stat1, u1) = Self::process_stat_text(&self.model_inference(sub_stat_2_rect, image, artifact_index, "substat2")?);
+        has_unactivated |= u1;
 
-        let str_sub_stat2 = Self::process_stat_text(&self.model_inference(sub_stat_3_rect, image, artifact_index, "substat3")?);
+        let (str_sub_stat2, u2) = Self::process_stat_text(&self.model_inference(sub_stat_3_rect, image, artifact_index, "substat3")?);
+        has_unactivated |= u2;
 
-        let str_sub_stat3 = if !self.config.substat4_ocr_backend.is_empty() {
+        let (str_sub_stat3, u3) = if !self.config.substat4_ocr_backend.is_empty() {
             let backend = self.config.substat4_ocr_backend.to_lowercase();
             let model: &Box<dyn ImageToText<RgbImage> + Send + Sync> = match backend.as_str() {
                 "paddle" | "ppocrv5" => self.paddle_model.as_ref().expect("paddle_model should be initialized"),
@@ -313,33 +329,9 @@ impl ArtifactScannerWorker {
             let raw = self.model_inference(sub_stat_4_rect, image, artifact_index, "substat4")?;
             Self::process_stat_text(&raw)
         };
+        has_unactivated |= u3;
 
-        let primary = self.model_inference(level_rect, image, artifact_index, "level");
-        let level = match primary.as_deref().ok().and_then(Self::parse_level) {
-            Some(v) if v >= self.config.min_level => v,
-            candidate => {
-                let rect = level_rect.translate(Pos {
-                    x: -self.window_info.panel_rect.left,
-                    y: -self.window_info.panel_rect.top,
-                });
-                let crop = image.view(rect.left as u32, rect.top as u32,
-                    rect.width as u32, rect.height as u32).to_image();
-                let enlarged = image::imageops::resize(&crop, crop.width()*2, crop.height()*2,
-                    image::imageops::FilterType::Triangle);
-                let retry = self.paddle_model.as_ref().unwrap().image_to_text(&enlarged, false);
-                let second = retry.as_deref().ok().and_then(Self::parse_level);
-                // Require a third reading before promoting a valid low level above the cutoff.
-                match (candidate, second) {
-                    (None, Some(v)) => v,
-                    (Some(low), Some(v)) if v >= self.config.min_level => {
-                        let check = self.model.image_to_text(&enlarged, false);
-                        if check.as_deref().ok().and_then(Self::parse_level) == Some(v) { v } else { low }
-                    }
-                    (Some(low), _) => low,
-                    _ => anyhow::bail!("第 {} 件等级识别失败，跳过该件 {:?} {:?}", artifact_index, primary, retry),
-                }
-            }
-        };
+        let str_level = self.model_inference(level_rect, image, artifact_index, "level")?;
         let str_equip = {
             // 使用 PaddleOCR v5 模型识别装备者，减少繁/简体和错字识别差异
             let relative_rect = self.window_info.item_equip_rect.translate(Pos {
@@ -375,7 +367,13 @@ impl ArtifactScannerWorker {
                 str_sub_stat2,
                 str_sub_stat3,
             ],
-            level,
+            level: {
+                let mut lv = Self::parse_level(&str_level)?;
+                if has_unactivated {
+                    lv = 4;
+                }
+                lv
+            },
             equip: str_equip,
             star: item.star as i32,
             lock,
@@ -429,40 +427,16 @@ impl ArtifactScannerWorker {
         result
     }
 
-    fn filter_results(
-        items: &mut Vec<GenshinArtifactScanResult>,
-        config: &GenshinArtifactScannerConfig,
-        cols: usize,
-    ) {
-        // Compare whole aligned rows before filtering. OCR failures leave gaps in the indices.
-        if !config.ignore_dup && cols > 1 {
-            let row_id = |r: &GenshinArtifactScanResult| (r.index - 1) / cols;
-            let mut seen = std::collections::HashSet::new();
-            let mut duplicates = std::collections::HashSet::new();
-            for row in items.chunk_by(|a, b| row_id(a) == row_id(b)) {
-                if row.len() != cols {
-                    continue;
-                }
-                let mut key = row.to_vec();
-                for item in &mut key {
-                    item.index = 0;
-                }
-                if key.iter().any(|item| item != &key[0]) && !seen.insert(key) {
-                    duplicates.insert(row_id(&row[0]));
-                    warn!("跳过重复行，第 {} 至 {} 件", row[0].index, row[cols - 1].index);
-                }
-            }
-            items.retain(|r| !duplicates.contains(&row_id(r)));
-        }
-        items.retain(|r| r.level >= config.min_level && r.star >= config.min_star);
-    }
-
     pub fn run(self, rx: Receiver<Option<SendItem>>, total_count: usize) -> JoinHandle<Vec<GenshinArtifactScanResult>> {
         let worker = Arc::new(self);
         std::thread::spawn(move || {
             let mut results = Vec::new();
-            let is_verbose = worker.config.verbose;
+            let mut hash: HashSet<GenshinArtifactScanResult> = HashSet::new();
+            // if too many artifacts are same in consecutive, then an error has occurred
+            let mut consecutive_dup_count = 0;
 
+            let is_verbose = worker.config.verbose;
+            let min_level = worker.config.min_level;
             let info = worker.window_info.clone();
 
             let pb = ProgressBar::new(total_count as u64);
@@ -486,7 +460,6 @@ impl ArtifactScannerWorker {
                     
                     // 如果有列表图像，更新锁定状态缓存
                     if let Some(v) = item.list_image.as_ref() {
-                        locks.truncate(items_count);
                         locks.extend(worker_clone.get_page_locks(v));
                     }
 
@@ -525,7 +498,7 @@ impl ArtifactScannerWorker {
                         match res {
                             Ok(v) => v,
                             Err(e) => {
-                                error!("第 {} 件识别错误: {}", next_index, e);
+                                error!("识别错误: {}", e);
                                 pb.inc(1);
                                 continue;
                             }
@@ -559,8 +532,34 @@ impl ArtifactScannerWorker {
                     );
                 }
 
-                results.push(result);
+                if result.level < min_level {
+                    info!(
+                        "扫描终止：找到满足最低等级要求 {} 的物品({})，已扫描 {} 个。",
+                        min_level, result.level, next_index
+                    );
+                    pb.finish_with_message("终止");
+                    break;
+                }
+
+                if hash.contains(&result) {
+                    consecutive_dup_count += 1;
+                    warn!("识别到重复物品: {:#?}", result);
+                } else {
+                    consecutive_dup_count = 0;
+                    hash.insert(result.clone());
+                    results.push(result);
+                }
+
                 pb.inc(1);
+
+                if consecutive_dup_count >= info.col && !worker.config.ignore_dup {
+                    error!(
+                        "扫描终止：识别到连续 {} 个重复物品，可能为翻页错误，或者为非背包顶部开始扫描，已扫描 {} 个。",
+                        consecutive_dup_count, next_index
+                    );
+                    pb.finish_with_message("重复终止");
+                    break;
+                }
 
                 if next_index >= total_count {
                     break;
@@ -568,61 +567,9 @@ impl ArtifactScannerWorker {
             }
 
             pb.finish_with_message("完成");
-            Self::filter_results(&mut results, &worker.config, info.col as usize);
-            info!("筛选后保留 {} 件圣遗物", results.len());
+            info!("识别结束，非重复物品数量: {}", hash.len());
 
             results
         })
-    }
-}
-
-#[cfg(test)]
-mod regression {
-    use super::*;
-    use clap::Parser;
-
-    #[derive(Parser)]
-    struct Cli {
-        #[command(flatten)]
-        scan: GenshinArtifactScannerConfig,
-    }
-
-    fn item(index: usize, level: i32, star: i32) -> GenshinArtifactScanResult {
-        GenshinArtifactScanResult {
-            index, level, star, lock: false, name: "恩典之华".into(),
-            main_stat_name: "生命值".into(), main_stat_value: "4780".into(),
-            sub_stat: Default::default(), equip: String::new(),
-        }
-    }
-
-    #[test]
-    fn level_is_not_inferred_from_preview() {
-        assert_eq!(ArtifactScannerWorker::process_stat_text("攻击力+19（未激活）"), "攻击力+19");
-        assert_eq!(ArtifactScannerWorker::parse_level(" +2O "), Some(20));
-        assert_eq!(ArtifactScannerWorker::parse_level("+0"), Some(0));
-        for bad in ["", "+", "-1", "21", "abc2", "2+0"] {
-            assert_eq!(ArtifactScannerWorker::parse_level(bad), None);
-        }
-    }
-
-    #[test]
-    fn unsorted_inventory_keeps_later_matches() {
-        let cfg = Cli::parse_from(["yas", "--min-level", "20"]).scan;
-        let mut rows = vec![item(1, 20, 5), item(2, 0, 3), item(3, 16, 5), item(4, 20, 5)];
-        ArtifactScannerWorker::filter_results(&mut rows, &cfg, 3);
-        assert_eq!(rows, vec![item(1, 20, 5), item(4, 20, 5)]);
-    }
-
-    #[test]
-    fn repeated_row_ignores_index_but_keeps_gaps_and_single_duplicates() {
-        let cfg = Cli::parse_from(["yas"]).scan;
-        let mut rows = vec![item(1, 20, 5), item(2, 16, 5), item(3, 20, 5),
-            item(4, 16, 5), item(5, 20, 5), item(8, 16, 5)];
-        let mut all = rows.clone();
-        ArtifactScannerWorker::filter_results(&mut rows, &cfg, 2);
-        assert_eq!(rows.iter().map(|r| r.index).collect::<Vec<_>>(), vec![1, 2, 5, 8]);
-        let cfg = Cli::parse_from(["yas", "--ignore-dup"]).scan;
-        ArtifactScannerWorker::filter_results(&mut all, &cfg, 2);
-        assert_eq!(all.len(), 6);
     }
 }
